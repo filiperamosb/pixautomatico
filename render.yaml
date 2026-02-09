@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: asaas-discord-pix-bot
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DISCORD_PREFIX
+        value: "!"
+      - key: PORT
+        value: "3000"
+      # As variáveis abaixo você vai preencher no Render depois (Environment)
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_CUSTOMER_ID
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        sync: false
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: STAFF_ROLE_ID
+        sync: false
+      - key: PAYMENTS_CATEGORY_ID
+        sync: false
+      - key: DISCORD_GUILD_ID
+        sync: false
+      - key: REDIS_URL
+        sync: false
