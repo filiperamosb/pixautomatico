@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Painel — Itens / Estoque</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;margin:0;background:#0b0f17;color:#e8eefc}
+    header{padding:16px 20px;border-bottom:1px solid #1a2333;background:#0e1420;position:sticky;top:0}
+    h1{font-size:18px;margin:0}
+    main{padding:18px 20px;max-width:1100px;margin:0 auto}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .card{background:#0e1420;border:1px solid #1a2333;border-radius:14px;padding:14px}
+    label{display:block;font-size:12px;opacity:.85;margin:10px 0 6px}
+    input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid #223049;background:#0b0f17;color:#e8eefc}
+    textarea{min-height:90px}
+    button{padding:10px 12px;border-radius:10px;border:1px solid #2a3a58;background:#13203a;color:#e8eefc;cursor:pointer}
+    button:hover{filter:brightness(1.1)}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px solid #1a2333;padding:10px;text-align:left;font-size:14px;vertical-align:top}
+    .row{display:flex;gap:10px}
+    .row > *{flex:1}
+    .pill{display:inline-block;padding:4px 8px;border:1px solid #2a3a58;border-radius:999px;font-size:12px;opacity:.9}
+    img.thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #1a2333}
+    .muted{opacity:.75;font-size:12px}
+    .danger{background:#3a1320;border-color:#582a3a}
+    .ok{background:#133a20;border-color:#2a583a}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Painel Admin — Itens / Estoque (Render KV)</h1>
+  <div class="muted">Dica: cole 1 serial por linha no estoque. O bot vai consumir automaticamente após pagamento.</div>
+</header>
+
+<main class="grid">
+  <section class="card">
+    <h2 style="margin:0 0 8px;font-size:16px">Criar / Atualizar Item</h2>
+    <div class="row">
+      <div>
+        <label>ID do item (vazio = criar novo)</label>
+        <input id="itemId" placeholder="ex: item_abc123">
+      </div>
+      <div>
+        <label>Ativo?</label>
+        <select id="active">
+          <option value="true">Sim</option>
+          <option value="false">Não</option>
+        </select>
+      </div>
+    </div>
+
+    <label>Nome</label>
+    <input id="name" placeholder="ex: VIP 30 dias">
+
+    <div class="row">
+      <div>
+        <label>Preço (R$)</label>
+        <input id="price" type="number" step="0.01" placeholder="ex: 19.90">
+      </div>
+      <div>
+        <label>Foto (URL)</label>
+        <input id="photoUrl" placeholder="https://...">
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:12px">
+      <button id="btnSave" class="ok">Salvar</button>
+      <button id="btnDelete" class="danger">Excluir</button>
+    </div>
+    <div id="saveMsg" class="muted" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin:0 0 8px;font-size:16px">Adicionar Estoque (seriais)</h2>
+    <label>Item ID</label>
+    <input id="stockItemId" placeholder="ex: item_abc123">
+    <label>Seriais (1 por linha)</label>
+    <textarea id="stockLines" placeholder="AAAA-BBBB-CCCC
+DDDD-EEEE-FFFF"></textarea>
+    <button id="btnAddStock">Adicionar ao estoque</button>
+    <div id="stockMsg" class="muted" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card" style="grid-column:1 / -1">
+    <h2 style="margin:0 0 8px;font-size:16px">Itens</h2>
+    <button id="btnRefresh">Atualizar lista</button>
+    <div style="overflow:auto;margin-top:10px">
+      <table>
+        <thead>
+          <tr>
+            <th>Foto</th>
+            <th>ID</th>
+            <th>Nome</th>
+            <th>Preço</th>
+            <th>Status</th>
+            <th>Estoque</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="itemsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" style="grid-column:1 / -1">
+    <h2 style="margin:0 0 8px;font-size:16px">Pedidos (últimos 50)</h2>
+    <button id="btnOrders">Atualizar pedidos</button>
+    <div style="overflow:auto;margin-top:10px">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>OrderId</th>
+            <th>Status</th>
+            <th>Item</th>
+            <th>Qtd</th>
+            <th>Discord</th>
+            <th>purchaseCode</th>
+            <th>paymentId</th>
+          </tr>
+        </thead>
+        <tbody id="ordersBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<script>
+async function api(path, opts={}){
+  const r = await fetch(path, {headers: {'Content-Type':'application/json'}, ...opts});
+  const txt = await r.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch(e) { data = { raw: txt }; }
+  if(!r.ok) throw new Error((data && data.error) ? data.error : (txt || ('HTTP '+r.status)));
+  return data;
+}
+function money(v){ return (Number(v)||0).toFixed(2); }
+
+async function refreshItems(){
+  const items = await api('/api/admin/items');
+  const body = document.getElementById('itemsBody');
+  body.innerHTML = '';
+  items.forEach(it=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${it.photoUrl ? `<img class="thumb" src="${it.photoUrl}" />` : `<span class="muted">—</span>`}</td>
+      <td><code>${it.id}</code></td>
+      <td>${it.name}</td>
+      <td>R$ ${money(it.price)}</td>
+      <td><span class="pill">${it.active ? 'ATIVO' : 'INATIVO'}</span></td>
+      <td>${it.stockCount ?? 0}</td>
+      <td>
+        <button data-edit="${it.id}">Editar</button>
+        <button data-del="${it.id}" class="danger">Excluir</button>
+      </td>
+    `;
+    body.appendChild(tr);
+  });
+
+  body.querySelectorAll('button[data-edit]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const id = btn.getAttribute('data-edit');
+      const it = await api('/api/admin/items/'+encodeURIComponent(id));
+      document.getElementById('itemId').value = it.id;
+      document.getElementById('name').value = it.name;
+      document.getElementById('price').value = it.price;
+      document.getElementById('photoUrl').value = it.photoUrl || '';
+      document.getElementById('active').value = it.active ? 'true' : 'false';
+      document.getElementById('stockItemId').value = it.id;
+      document.getElementById('saveMsg').textContent = 'Item carregado para edição.';
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+  });
+
+  body.querySelectorAll('button[data-del]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const id = btn.getAttribute('data-del');
+      if(!confirm('Excluir item '+id+'?')) return;
+      await api('/api/admin/items/'+encodeURIComponent(id), {method:'DELETE'});
+      await refreshItems();
+    }
+  });
+}
+
+async function refreshOrders(){
+  const rows = await api('/api/admin/orders');
+  const body = document.getElementById('ordersBody');
+  body.innerHTML = '';
+  rows.forEach(o=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${new Date(o.createdAt).toLocaleString()}</td>
+      <td><code>${o.orderId}</code></td>
+      <td><span class="pill">${o.status}</span></td>
+      <td><code>${o.itemId}</code></td>
+      <td>${o.qty}</td>
+      <td>${o.discordUserTag || o.discordUserId}</td>
+      <td><code>${o.purchaseCode}</code></td>
+      <td class="muted">${o.asaasPaymentId || ''}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById('btnSave').onclick = async ()=>{
+  const id = document.getElementById('itemId').value.trim() || null;
+  const payload = {
+    id,
+    name: document.getElementById('name').value.trim(),
+    price: Number(document.getElementById('price').value),
+    photoUrl: document.getElementById('photoUrl').value.trim(),
+    active: document.getElementById('active').value === 'true'
+  };
+  const res = await api('/api/admin/items', {method:'POST', body: JSON.stringify(payload)});
+  document.getElementById('saveMsg').textContent = 'Salvo: '+res.id;
+  document.getElementById('itemId').value = res.id;
+  await refreshItems();
+};
+
+document.getElementById('btnDelete').onclick = async ()=>{
+  const id = document.getElementById('itemId').value.trim();
+  if(!id) return alert('Informe o ID do item para excluir.');
+  if(!confirm('Excluir item '+id+'?')) return;
+  await api('/api/admin/items/'+encodeURIComponent(id), {method:'DELETE'});
+  document.getElementById('saveMsg').textContent = 'Excluído: '+id;
+  await refreshItems();
+};
+
+document.getElementById('btnAddStock').onclick = async ()=>{
+  const itemId = document.getElementById('stockItemId').value.trim();
+  const lines = document.getElementById('stockLines').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if(!itemId) return alert('Informe o Item ID.');
+  if(lines.length===0) return alert('Cole ao menos 1 serial.');
+  const res = await api('/api/admin/items/'+encodeURIComponent(itemId)+'/stock', {method:'POST', body: JSON.stringify({lines})});
+  document.getElementById('stockMsg').textContent = `Adicionados ${res.added}. Estoque atual: ${res.stockCount}`;
+  document.getElementById('stockLines').value = '';
+  await refreshItems();
+};
+
+document.getElementById('btnRefresh').onclick = refreshItems;
+document.getElementById('btnOrders').onclick = refreshOrders;
+
+refreshItems();
+refreshOrders();
+</script>
+</body>
+</html>
